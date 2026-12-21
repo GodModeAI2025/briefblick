@@ -1,0 +1,5 @@
+.work/
+.DS_Store
+*.zip
+evidence/
+node_modules/
