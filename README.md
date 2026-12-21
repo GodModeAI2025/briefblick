@@ -1,4 +1,4 @@
-# Briefblick 1.0
+# Briefblick 1.0.1
 
 Eine lokale, deutschsprachige Mailablage für mehrere Postfächer. Die Datei **index.html** enthält den gesamten Client einschließlich Symbolen, Illustration, Stilen und MIME-Parser. Entpacke die ZIP-Datei und öffne index.html im Browser. Für die lokale Nutzung brauchst du weder ein Konto beim Anbieter noch einen Server.
 
@@ -48,7 +48,14 @@ Bei 401 oder 403 prüfe Token, Konto und Rechte. Bei Verbindungsfehlern prüfe C
 - Daten und Sicherungen sind unverschlüsselt. Verwende einen eigenen vertrauenswürdigen Browserbereich und sichere Daten regelmäßig per Download, insbesondere vor einem Pfad- oder Profilwechsel. Dateizugriff und privater Modus können Daten isolieren oder löschen. Ein eigener lokaler Webursprung ist eine Alternative. Der Browser schränkt den Speicherplatz ein. Die App begrenzt zusätzlich den JSON-Bestand auf 32 MiB, Post auf 5.000 Nachrichten, einen Import auf 500 Nachrichten und 12 MiB, Entwurfsanhänge zusammen auf 12 MiB und 100 Dateien. Für große Archive nutze kleinere Teilbestände.
 - Der Import ist für einfache ASCII-Internetadressen, EML und mboxrd mit datierten Trennzeilen ausgelegt. Historische mbox-Varianten und internationale Adressformate können scheitern. Ein ungültiger Eintrag bricht den Import ab. Die App ist keine revisionssichere Rohdatenablage. Behalte die Originale.
 - HTML wird vor der Anzeige in Text umgewandelt. Skripte und externe Bilder aus Mails werden nicht geladen. Anhänge sind im Lesebereich inaktiv und werden nur als .bin mit generischem Namen gespeichert. Der ursprüngliche Name steht im Gespräch. Prüfe Dateien vor einer weiteren Verwendung. Eine Virenprüfung findet nicht statt.
-- **Hilfe und Browsercheck** zeigt die verfügbaren Schnittstellen. WebMCP lässt sich bei Unterstützung ausdrücklich für diesen Tab freigeben. Einzige Funktion ist die Gesamtzahl ungelesener freigegebener Eingangsbriefe des aktiven Datenbereichs. Abschalten in der Hilfe oder Bereichswechsel widerrufen die Freigabe. Nachrichten, Konten und Anhänge stehen dem Werkzeug nicht zur Verfügung.
+
+## Optional die Anzahl ungelesener Nachrichten freigeben
+
+Öffne **Hilfe und Browsercheck → WebMCP → Anzahl freigeben**. Erst dann registriert Briefblick im aktuellen Tab das Werkzeug `briefblick_ungelesen`. Bei einem Aufruf mit `{}` erhält der Agent ausschließlich die Gesamtzahl ungelesener Nachrichten im Eingang aller Konten dieses Datenbereichs. Zwei ungelesene Nachrichten im selben Gespräch zählen einzeln. Post von gesperrten Absendern, zurückgestellte und archivierte Nachrichten zählen nicht mit. Die Adressfreigabe in **Freigaben** und die WebMCP-Freigabe sind unabhängig voneinander.
+
+Mit **Freigabe beenden** widerrufst du den Zugriff. Der Wechsel zwischen eigener Post und Beispielen sowie das Neuladen beenden ihn ebenfalls. Briefblick speichert die Freigabe weder im Browserbestand noch in Sicherungen. Ist die Schnittstelle nicht verfügbar oder blockiert der Browser sie, bleibt der Zähler in der Navigation nutzbar.
+
+Seit Version 1.0.1 prüft die Hilfe zuerst `document.modelContext` und unterstützt bei fehlender Registrierungsmethode weiterhin `navigator.modelContext`. Eine verweigerte Registrierung wird nicht über eine andere Schnittstelle wiederholt. Die Browserunterstützung hängt von Version, Freischaltung und Berechtigungen ab.
 
 ## Quellen, Lizenz und Projekt
 

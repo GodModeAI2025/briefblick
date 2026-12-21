@@ -688,7 +688,7 @@ document.addEventListener('keydown', (e) => {
 function help() {
   dialog(
     'Hilfe & Browsercheck',
-    `<p>Briefblick 1.0 · Lokaler Posteingang. EML oder mboxrd importieren, Absender prüfen und freigeben. Der Stern priorisiert die Adresse pro Postfach. Der Lesebereich zeigt auch passende übermittelte Nachrichten. Aktionen in der Werkzeugleiste gelten für den aktiven Ordner. Status, Archiv, Termine und Freigaben bleiben lokal. Keine Prüfung der Absenderidentität.</p>
+    `<p>Briefblick 1.0.1 · Lokaler Posteingang. EML oder mboxrd importieren, Absender prüfen und freigeben. Der Stern priorisiert die Adresse pro Postfach. Der Lesebereich zeigt auch passende übermittelte Nachrichten. Aktionen in der Werkzeugleiste gelten für den aktiven Ordner. Status, Archiv, Termine und Freigaben bleiben lokal. Keine Prüfung der Absenderidentität.</p>
  <p>Die Suche umfasst den aktuellen Ordner. Kurzblick markiert Auszüge und Fragen. Der bearbeitbare Antwortvorschlag nutzt die letzte Nachricht. Vor Versand immer prüfen.</p>
  <p>HTML erscheint als Text. Anhänge werden nur als .bin gespeichert. Originalname steht im Gespräch. Unbekannte Dateien nicht öffnen. Sicherungen enthalten Klartext.</p>
  <h3>Tastatur</h3><p>N schreibt · / sucht · R antwortet · Esc schließt · ⌘/Strg Z nimmt die letzte verfügbare Änderung zurück.</p>
@@ -696,48 +696,105 @@ function help() {
  <p>Dateien und Blob-Downloads: ${globalThis.File?.prototype.arrayBuffer && URL.createObjectURL && 'download' in document.createElement('a') ? 'Schnittstellen vorhanden' : 'Aktuellen Browser verwenden'}. Sicherer Kontext: ${isSecureContext ? 'ja' : 'nein'}. Netzwerkstatus laut Browser: ${navigator.onLine ? 'online' : 'offline'}.</p>
  <p>JMAP benötigt HTTPS, CORS und einen passenden Bearer-Token. Manuell in Konten & Daten. Ein erfolgreicher Sendeauftrag bestätigt keine Zustellung. Ohne Zugang EML nutzen.</p>
  <p>Browsermodell: ${globalThis.LanguageModel?.availability ? 'Schnittstelle erkannt. Nur auf Wunsch und bei bereits installiertem Modell.' : 'Nicht erkannt. Textauszüge und Vorlagen funktionieren lokal.'}</p>
- <h3>WebMCP</h3><p>Optional für diesen Tab und Bereich. Agenten können ausschließlich die Anzahl ungelesener Nachrichten im freigegebenen Eingang abfragen. Kein Zugriff auf Inhalte oder Adressen.</p>
- ${navigator.modelContext?.registerTool ? btn('agent', controller ? 'Freigabe beenden' : 'Anzahl freigeben', 'lock', 'soft') : '<p>Keine passende Schnittstelle erkannt. Die Anzahl steht in der Navigation.</p>'}`,
+ <h3>WebMCP</h3><p>Optional für diesen Tab und Bereich. Agenten können nur die Gesamtzahl ungelesener Nachrichten von freigegebenen Absendern im Eingang aller Konten abfragen. Keine Inhalte, Adressen oder Anhänge. Ein Bereichswechsel oder Neuladen beendet die Freigabe.</p>
+ <div id="mcpControls" aria-live="polite">${mcpControls()}</div>`,
   )
 }
-let controller
-function stopMCP() {
-  if (!controller) return
-  controller.abort()
-  controller = null
+const mcpName = 'briefblick_ungelesen'
+let mcpGrant = null
+function mcpTarget() {
+  if (typeof AbortController !== 'function') return null
   try {
-    navigator.modelContext.unregisterTool?.('briefblick_ungelesen')
-  } catch {}
+    const current = document.modelContext
+    if (typeof current?.registerTool === 'function') return { api: current, legacy: false }
+    const previous = navigator.modelContext
+    if (typeof previous?.registerTool === 'function') return { api: previous, legacy: true }
+  } catch {
+    // A denied API must not be bypassed via a second registration.
+  }
+  return null
+}
+function mcpControls() {
+  if (!mcpGrant && !mcpTarget())
+    return '<p>Keine passende Schnittstelle erkannt. Die Anzahl steht in der Navigation.</p>'
+  const label = !mcpGrant
+    ? 'Anzahl freigeben'
+    : mcpGrant.active
+      ? 'Freigabe beenden'
+      : 'Registrierung abbrechen'
+  return btn('agent', label, 'lock', 'soft')
+}
+function updateMCP(message = '') {
+  const panel = $('#mcpControls')
+  if (!panel) return
+  const focused = panel.contains(document.activeElement)
+  panel.innerHTML = mcpControls()
+  $('#error').textContent = message
+  if (message) modal.scrollTop = modal.scrollHeight
+  if (focused) panel.querySelector('button')?.focus({ preventScroll: true })
+}
+function stopMCP() {
+  const grant = mcpGrant
+  if (!grant) return
+  // Revoke access locally first, including any callback the browser still holds.
+  mcpGrant = null
+  grant.controller.abort()
+  updateMCP()
+  if (grant.active && grant.legacy) unregisterLegacy(grant)
+}
+async function unregisterLegacy(grant) {
+  try {
+    await grant.api.unregisterTool?.(mcpName)
+  } catch {
+    if (!mcpGrant) updateMCP('Zugriff beendet. Die Abmeldung im Browser ist unbestätigt. Bitte neu laden.')
+  }
 }
 async function toggleMCP() {
-  if (controller) stopMCP()
-  else {
-    const c = new AbortController()
-    await navigator.modelContext.registerTool(
+  if (mcpGrant) return stopMCP()
+  const target = mcpTarget()
+  if (!target) return updateMCP()
+  const grant = { ...target, controller: new AbortController(), area: scope, active: false }
+  mcpGrant = grant
+  updateMCP()
+  try {
+    await grant.api.registerTool(
       {
-        name: 'briefblick_ungelesen',
-        description: 'Anzahl ungelesener, freigegebener Eingangsbriefe.',
+        name: mcpName,
+        description: 'Gesamtzahl ungelesener Nachrichten von freigegebenen Absendern im Eingang.',
         inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-        execute: async () => ({
-          content: [
-            {
-              type: 'text',
-              text: c.signal.aborted
-                ? 'Beendet'
-                : String(
-                    conversations()
-                      .filter((g) => g.area === 'inbox')
-                      .reduce((n, g) => n + g.unread, 0),
-                  ),
-            },
-          ],
-        }),
+        execute: async (input = {}, options) => {
+          if (
+            mcpGrant !== grant ||
+            !grant.active ||
+            grant.area !== scope ||
+            grant.controller.signal.aborted ||
+            options?.signal?.aborted
+          )
+            throw new DOMException('Keine Freigabe.', 'AbortError')
+          if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length)
+            throw new TypeError('Keine Parameter zulässig.')
+          const count = conversations()
+            .filter((g) => g.area === 'inbox')
+            .reduce((n, g) => n + g.unread, 0)
+          return grant.legacy ? { content: [{ type: 'text', text: String(count) }] } : count
+        },
       },
-      { signal: c.signal },
+      { signal: grant.controller.signal },
     )
-    controller = c
+    if (mcpGrant === grant) {
+      grant.active = true
+      updateMCP()
+    } else if (grant.legacy && !mcpGrant) {
+      unregisterLegacy(grant)
+    }
+  } catch {
+    if (mcpGrant !== grant) return
+    mcpGrant = null
+    grant.controller.abort()
+    updateMCP(
+      'WebMCP konnte nicht registriert werden. Die Anzahl bleibt privat. Prüfe die Browserfreigabe.',
+    )
   }
-  help()
 }
 async function localModel(action) {
   const g = current(),
